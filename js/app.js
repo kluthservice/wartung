@@ -52,6 +52,25 @@ function globalerDrop() {
   });
 }
 
+// Listen neu zeichnen, wenn andere Geräte etwas geändert haben. Editoren nicht anfassen,
+// damit laufende Eingaben nicht verloren gehen.
+const NEU_ZEICHNEN = ['/anlagen', '/protokolle', '/vorlagen', '/daten'];
+
+function cloudAbgleichStarten() {
+  document.addEventListener('sync-daten', e => {
+    const pfad = location.hash.replace(/^#/, '').split('?')[0] || '/anlagen';
+    const n = e.detail.anzahl;
+    toast(`${n} Änderung${n === 1 ? '' : 'en'} von anderen Geräten übernommen`, 'info', 2500);
+    if (NEU_ZEICHNEN.includes(pfad) && !document.querySelector('dialog[open]')) {
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    }
+  });
+  document.addEventListener('sync-abgemeldet', () => {
+    toast('Cloud-Abgleich: Anmeldung abgelaufen – bitte unter „Daten“ neu anmelden', 'warning', 8000);
+  });
+  import('./core/sync.js').then(m => m.syncEinrichten()).catch(e => console.warn('Cloud-Abgleich:', e));
+}
+
 async function start() {
   navAufbauen();
   themaEinrichten();
@@ -68,6 +87,7 @@ async function start() {
   }
 
   starteRouter(document.getElementById('inhalt'));
+  cloudAbgleichStarten();
   import('./screens/erinnerung.js').then(m => {
     m.hintergrundUeberwachen();
     return m.taeglicheErinnerung();

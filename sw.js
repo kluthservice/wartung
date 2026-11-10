@@ -2,7 +2,7 @@
 // Strategie: Cache zuerst, im Hintergrund aktualisieren (stale-while-revalidate).
 // Bei jeder Änderung an den App-Dateien VERSION erhöhen.
 
-const VERSION = 'v2.12.0';
+const VERSION = 'v2.13.0';
 const CACHE = `wartung-${VERSION}`;
 const FONT_CACHE = 'wartung-fonts';
 
@@ -22,7 +22,9 @@ const ASSETS = [
   './css/tokens.css',
   './js/app.js',
   './js/core/bild.js',
+  './js/core/cloud-config.js',
   './js/core/db.js',
+  './js/core/sync.js',
   './js/core/icons.js',
   './js/core/migration.js',
   './js/core/model.js',

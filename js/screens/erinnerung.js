@@ -7,6 +7,7 @@ import { esc } from '../core/util.js';
 import { icon } from '../core/icons.js';
 import { dialog, toast } from '../core/ui.js';
 import { exportBackup, kannTeilen } from '../io/austausch.js';
+import { cloudAktiv } from '../core/sync.js';
 
 export const ERINNERUNG_STANDARD = { aktiv: true, backup: true, hinweis: '' };
 
@@ -79,6 +80,8 @@ export function hintergrundUeberwachen() {
 }
 
 async function erinnern(ausHintergrund) {
+  // Mit Cloud-Abgleich sind Import und Sicherung von Hand nicht nötig
+  if (await cloudAktiv()) return;
   const e = await einstellung();
   const [letzterImport, letztesBackup] = await Promise.all([DB.einstellung('letzterImport'), DB.einstellung('letztesBackup')]);
   if (e.aktiv && !istHeute(letzterImport)) {
@@ -108,7 +111,7 @@ async function erinnern(ausHintergrund) {
 /** Fragt nach einer Sicherung, wenn es ungesicherte Änderungen gibt und heute schon importiert wurde. */
 export async function backupErinnerung() {
   const e = await einstellung();
-  if (!e.backup) return;
+  if (!e.backup || await cloudAktiv()) return;
   const [ungesichert, letzterImport, letztesBackup] = await Promise.all([
     DB.einstellung('ungesichert'), DB.einstellung('letzterImport'), DB.einstellung('letztesBackup')]);
   if (!ungesichert || !istHeute(letzterImport)) return;
@@ -164,7 +167,7 @@ async function notfallBestaetigen() {
 }
 
 export async function sicherungErstellen({ teilen = false, geprueft = false } = {}) {
-  if (!geprueft && !istHeute(await DB.einstellung('letzterImport'))) {
+  if (!geprueft && !await cloudAktiv() && !istHeute(await DB.einstellung('letzterImport'))) {
     let dateien = null;
     const auswahl = importAuswahl(d => { dateien = d; });
     const wahl = await dialog({

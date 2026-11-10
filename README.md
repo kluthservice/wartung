@@ -37,6 +37,13 @@ Ein Dateiformat (`format: "wartungsprotokolle", version: 2`) für Backup, Anlage
 Dateien der alten Version (v1, `_typ: …`) werden beim Import automatisch umgewandelt; die lokale
 Datenbank wird beim ersten Start migriert (der alte Store `aggregate` bleibt als Sicherung erhalten).
 
+## Cloud-Abgleich
+
+Optionaler automatischer Abgleich aller Geräte über einen eigenen PocketBase-Server (`js/core/sync.js`).
+Jeder Eintrag ist ein Datensatz der Sammlung `datensaetze`; der neuere Stand (`geaendert_am`) gewinnt,
+Löschungen werden als Vermerk übertragen. Lokale Änderungen merkt `db.js` in `cloudAusstehend` vor.
+Server einrichten: `server/ANLEITUNG.md`. Standard-Serveradresse: `js/core/cloud-config.js`.
+
 ## Lokal starten
 
 ```

@@ -262,11 +262,21 @@ export async function importiere(analyse, auswahl, { einstellungen = false } = {
     if (!abgewaehlt.has(k) && (!lokal[k] || t > lokal[k])) lokal[k] = t;
   }
   await DB.setzeEinstellung('geloescht', lokal);
+  const vorgemerkt = [
+    ...['vorlagen', 'anlagen', 'protokolle'].flatMap(art =>
+      analyse[art].filter(x => auswahl.has(schluessel(art, x.obj.id))).map(x => schluessel(art, x.obj.id))),
+    ...loeschen.map(x => schluessel(x.art, x.obj.id)),
+  ];
   if (einstellungen && analyse.einstellungen) {
     for (const k of EINSTELLUNGEN) {
-      if (analyse.einstellungen[k] != null) await DB.setzeEinstellung(k, analyse.einstellungen[k]);
+      if (analyse.einstellungen[k] != null) {
+        await DB.setzeEinstellung(k, analyse.einstellungen[k]);
+        vorgemerkt.push(schluessel('einstellungen', k));
+      }
     }
   }
+  // Importiertes auch an den Cloud-Abgleich weitergeben
+  if (vorgemerkt.length) await DB.vormerken(vorgemerkt);
   await DB.setzeEinstellung('letzterImport', jetztIso());
   return zaehler;
 }

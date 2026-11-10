@@ -60,6 +60,26 @@ async function vermerkeAenderung() {
   ungesichertBekannt = true;
 }
 
+// Für den Cloud-Abgleich vorgemerkte Einträge ("anlagen:<id>", "einstellungen:<key>" → Zeitpunkt).
+// Alle Änderungen an der Liste laufen nacheinander, damit keine Vormerkung verloren geht.
+let ausstehendKette = Promise.resolve();
+function ausstehendAendern(fn) {
+  const schritt = ausstehendKette.then(async () => {
+    const liste = await DB.einstellung('cloudAusstehend', {});
+    const ergebnis = await fn(liste);
+    await DB.setzeEinstellung('cloudAusstehend', liste);
+    return ergebnis;
+  });
+  ausstehendKette = schritt.catch(e => console.warn('Abgleich-Vormerkung:', e));
+  return schritt;
+}
+
+async function vormerken(schluessel) {
+  const zeit = new Date().toISOString();
+  await ausstehendAendern(liste => { for (const k of schluessel) liste[k] = zeit; });
+  window.dispatchEvent(new CustomEvent('daten-geaendert'));
+}
+
 function crud(store) {
   return {
     alle: () => anfrage(store, 'readonly', s => s.getAll()),
@@ -67,11 +87,13 @@ function crud(store) {
     speichere: async (obj) => {
       await anfrage(store, 'readwrite', s => s.put(obj));
       await vermerkeAenderung();
+      await vormerken([`${store}:${obj.id}`]);
     },
     loesche: async (id) => {
       await anfrage(store, 'readwrite', s => s.delete(id));
       await vermerkeLoeschung(store, id);
       await vermerkeAenderung();
+      await vormerken([`${store}:${id}`]);
     },
     speichereViele: (liste) => anfrage(store, 'readwrite', s => { liste.forEach(o => s.put(o)); }),
     // Löschen ohne Vermerk (beim Übernehmen einer Löschung aus einem Import)
@@ -95,7 +117,11 @@ export const DB = {
   aendereEinstellung: async (key, wert) => {
     await DB.setzeEinstellung(key, wert);
     await vermerkeAenderung();
+    await vormerken([`einstellungen:${key}`]);
   },
+  // Cloud-Abgleich: Einträge zum Hochladen vormerken bzw. die Liste geordnet ändern
+  vormerken,
+  ausstehendAendern,
   gesichert: async () => {
     ungesichertBekannt = false;
     await DB.setzeEinstellung('ungesichert', null);

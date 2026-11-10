@@ -1,7 +1,8 @@
 import { DB } from '../core/db.js';
 import { esc, formatDatum } from '../core/util.js';
 import { icon } from '../core/icons.js';
-import { toast, dialog } from '../core/ui.js';
+import { toast, dialog, bestaetigen } from '../core/ui.js';
+import { cloudStatus, anmelden, abmelden, abgleichen, standardServer } from '../core/sync.js';
 import { setzeKopf } from '../core/shell.js';
 import { navigiere } from '../core/router.js';
 import { UNTERSCHRIFT_STANDARD } from '../core/model.js';
@@ -203,6 +204,8 @@ export async function render(el) {
 
   el.innerHTML = `
     <div class="daten-raster">
+      <section class="karte" id="cloud-karte"></section>
+
       <section class="karte">
         <h2 class="karte-titel">${icon('import')} Import</h2>
         <label class="ablage" id="ablage">
@@ -293,6 +296,7 @@ export async function render(el) {
     </div>`;
 
   const neuLaden = () => navigiere('/daten', { ersetzen: true });
+  const cloudAufraeumen = cloudKarte(el.querySelector('#cloud-karte'));
   const datei = el.querySelector('#datei');
   const ablage = el.querySelector('#ablage');
   const imp = async (liste) => { if (liste.length && await importDialog([...liste])) neuLaden(); };
@@ -394,5 +398,104 @@ export async function render(el) {
     el.querySelector('#speicher').textContent =
       `Belegt: ${mb(s.usage)} MB von ${mb(s.quota)} MB · Speicherung ${dauerhaft ? 'dauerhaft' : 'nicht dauerhaft (Browser darf bei Platzmangel löschen)'}`;
   });
-  return () => document.removeEventListener('update-bereit', updateDa);
+  return () => {
+    document.removeEventListener('update-bereit', updateDa);
+    cloudAufraeumen();
+  };
+}
+
+// ── Cloud-Abgleich ───────────────────────────────────────────
+
+function cloudKarte(karte) {
+  let aktiv = true;
+
+  const zeichnen = async () => {
+    if (!aktiv) return;
+    const s = await cloudStatus();
+    const kopf = `<h2 class="karte-titel">${icon('daten')} Cloud-Abgleich
+      ${s.verbunden ? `<span class="tag ${s.fehler ? 'tag-fehler' : 'tag-leise'}">${s.fehler ? 'Störung' : 'aktiv'}</span>` : ''}</h2>`;
+
+    if (!s.verbunden) {
+      // Eingaben beim Neuzeichnen erhalten
+      const alt = (n) => karte.querySelector(`[name="${n}"]`)?.value;
+      karte.innerHTML = `${kopf}
+        <p class="hinweis">Gleicht Anlagen, Protokolle, Vorlagen und den Briefkopf automatisch über den Firmenserver
+          mit allen Geräten ab. Die App funktioniert weiter offline – Änderungen werden gesendet, sobald wieder Netz da ist.</p>
+        ${s.fehler ? `<div class="banner banner-fehler">${icon('warnung')}<div><strong>Abgleich unterbrochen</strong><span>${esc(s.fehler)}</span></div></div>` : ''}
+        <form class="feldraster" id="cloud-form" autocomplete="on">
+          <label class="feld"><span class="feld-label">Server-Adresse</span>
+            <input class="inp" type="url" name="server" inputmode="url" autocapitalize="off" spellcheck="false"
+              value="${esc(alt('server') ?? (s.server || standardServer()))}" placeholder="https://sync.beispiel.de"></label>
+          <label class="feld"><span class="feld-label">E-Mail</span>
+            <input class="inp" type="email" name="email" autocomplete="username" autocapitalize="off"
+              value="${esc(alt('email') ?? s.email)}"></label>
+          <label class="feld"><span class="feld-label">Passwort</span>
+            <input class="inp" type="password" name="passwort" autocomplete="current-password"></label>
+          <div class="knopfreihe"><button class="btn btn-primary" type="submit">${icon('schloss')}Anmelden & abgleichen</button></div>
+        </form>
+        <p class="hinweis">Zugangsdaten erhältst du vom Administrator. Das Passwort wird nicht auf dem Gerät gespeichert.</p>`;
+      karte.querySelector('#cloud-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const f = e.target;
+        const knopf = f.querySelector('button[type="submit"]');
+        knopf.disabled = true;
+        knopf.lastChild.textContent = 'Verbinde …';
+        try {
+          const r = await anmelden(f.server.value, f.email.value, f.passwort.value);
+          const st = await cloudStatus();
+          if (st.fehler) toast(st.fehler, 'error', 6000);
+          else toast(`Verbunden${r?.geholt ? ` – ${r.geholt} Einträge übernommen` : ''}${r?.gesendet ? `, ${r.gesendet} gesendet` : ''}`, 'success', 4000);
+          navigiere('/daten', { ersetzen: true });
+        } catch (err) {
+          toast(err.message, 'error', 6000);
+          knopf.disabled = false;
+          knopf.lastChild.textContent = 'Anmelden & abgleichen';
+        }
+      });
+      return;
+    }
+
+    karte.innerHTML = `${kopf}
+      ${s.fehler ? `<div class="banner banner-fehler">${icon('warnung')}<div><strong>Letzter Abgleich fehlgeschlagen</strong><span>${esc(s.fehler)} – wird automatisch erneut versucht.</span></div></div>` : ''}
+      <div class="backup-info">
+        Angemeldet als <strong>${esc(s.benutzer)}</strong><br>
+        <span class="hinweis">${esc(s.server)}</span><br>
+        ${s.laeuft ? 'Abgleich läuft …' : `Zuletzt abgeglichen: <strong>${s.letzterAbgleich ? zeit(s.letzterAbgleich) : 'noch nie'}</strong>`}
+        ${s.ausstehend ? `<br>${s.ausstehend} Änderung${s.ausstehend === 1 ? ' wartet' : 'en warten'} auf das Senden${navigator.onLine ? '' : ' (offline)'}` : ''}
+      </div>
+      <p class="hinweis">Der Abgleich läuft automatisch: beim Start, nach jeder Änderung, beim Zurückkehren in die App und jede Minute.
+        Sicherungen und Importe von Hand sind nicht mehr nötig.</p>
+      <div class="knopfreihe">
+        <button class="btn btn-primary" type="button" data-cloud="jetzt" ${s.laeuft ? 'disabled' : ''}>${icon('import')}Jetzt abgleichen</button>
+        <button class="btn btn-ghost" type="button" data-cloud="abmelden">${icon('offen')}Abmelden</button>
+      </div>`;
+    karte.querySelector('[data-cloud="jetzt"]').addEventListener('click', async () => {
+      if (!navigator.onLine) { toast('Keine Internetverbindung', 'warning'); return; }
+      const r = await abgleichen();
+      const st = await cloudStatus();
+      if (st.fehler) toast(st.fehler, 'error', 6000);
+      else toast(r && (r.geholt || r.gesendet) ? `Abgeglichen: ${r.geholt} geholt, ${r.gesendet} gesendet` : 'Alles auf dem neuesten Stand', 'success');
+    });
+    karte.querySelector('[data-cloud="abmelden"]').addEventListener('click', async () => {
+      const ausstehend = (await cloudStatus()).ausstehend;
+      const text = ausstehend
+        ? `${ausstehend} Änderung(en) wurden noch nicht gesendet und bleiben bis zur nächsten Anmeldung nur auf diesem Gerät.\n\nTrotzdem abmelden?`
+        : 'Dieses Gerät gleicht danach nicht mehr automatisch ab. Die Daten bleiben auf dem Gerät erhalten.';
+      if (!await bestaetigen(text, { titel: 'Vom Cloud-Abgleich abmelden?', ja: 'Abmelden' })) return;
+      await abmelden();
+      zeichnen();
+    });
+  };
+
+  const beiStatus = () => {
+    // Login-Formular nicht während der Eingabe neu zeichnen
+    if (karte.querySelector('#cloud-form')?.contains(document.activeElement)) return;
+    zeichnen();
+  };
+  document.addEventListener('sync-status', beiStatus);
+  zeichnen();
+  return () => {
+    aktiv = false;
+    document.removeEventListener('sync-status', beiStatus);
+  };
 }
