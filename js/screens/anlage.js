@@ -1,5 +1,6 @@
 import { DB } from '../core/db.js';
 import { esc, jetztIso } from '../core/util.js';
+import { emailGueltig } from '../core/versand.js';
 import { icon } from '../core/icons.js';
 import { toast, bestaetigen, menue, dialog, eingabe } from '../core/ui.js';
 import { setzeKopf, setzeKopfStatus } from '../core/shell.js';
@@ -66,6 +67,14 @@ async function speichern() {
     document.querySelector('[data-a="stammdaten.kommission"]')?.focus();
     return false;
   }
+  const mail = (anlage.kontakt?.email || '').trim();
+  if (mail && !emailGueltig(mail)) {
+    toast('Die E-Mail-Adresse des Ansprechpartners ist ungültig – bitte korrigieren oder leer lassen.', 'error', 5000);
+    wechsleTab('stammdaten');
+    document.querySelector('[data-a="kontakt.email"]')?.focus();
+    return false;
+  }
+  if (anlage.kontakt) anlage.kontakt.email = mail;
   anlage.geaendert_am = jetztIso();
   await DB.anlagen.speichere(anlage);
   geaendert = false;
@@ -101,6 +110,19 @@ function stammdatenHtml() {
         <div class="feldraster">${g.felder.map(f => stammdatenFeld(f, anlage.zusatz[f.id], `zusatz.${f.id}`)).join('')}</div>
       </section>`).join('')}
     <section class="karte">
+      <h2 class="karte-titel">Ansprechpartner beim Kunden</h2>
+      <div class="feldraster">
+        <label class="feld"><span class="feld-label">Name</span>
+          <input class="inp" type="text" data-a="kontakt.name" value="${esc(anlage.kontakt?.name)}" placeholder="z. B. Herr Muster"></label>
+        <label class="feld"><span class="feld-label">Telefon</span>
+          <input class="inp" type="tel" inputmode="tel" data-a="kontakt.telefon" value="${esc(anlage.kontakt?.telefon)}"></label>
+        <label class="feld feld-voll"><span class="feld-label">E-Mail für Wartungsberichte</span>
+          <input class="inp" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"
+            data-a="kontakt.email" value="${esc(anlage.kontakt?.email)}" placeholder="kunde@beispiel.de">
+          <span class="feld-hinweis">Wird im Protokoll beim Abschluss vorausgefüllt. Trägt der Kunde dort eine andere Adresse ein, wird sie hier übernommen.</span></label>
+      </div>
+    </section>
+    <section class="karte">
       <h2 class="karte-titel">Vertrag & Notizen</h2>
       <div class="feldraster">
         <label class="check feld-check"><input type="checkbox" data-a="vertrag.aktiv" ${anlage.vertrag?.aktiv ? 'checked' : ''}><span>Wartungsvertrag vorhanden</span></label>
@@ -130,6 +152,7 @@ export async function render(el, params, query) {
     if (!anlage) throw new Error('Anlage nicht gefunden');
     istNeu = false;
   }
+  anlage.kontakt ??= { name: '', telefon: '', email: '' };
 
   setzeKopf({
     titel: istNeu ? 'Neue Anlage' : anlagenTitel(anlage.stammdaten),

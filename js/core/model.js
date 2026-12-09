@@ -25,6 +25,7 @@ export function neueAnlage(vorlage) {
     vorlageName: vorlage.name,
     stammdaten: Object.fromEntries(KERN_STAMMDATEN.map(f => [f.id, ''])),
     vertrag: { aktiv: false, nummer: '' },
+    kontakt: { name: '', telefon: '', email: '' },
     notizen: '',
     zusatzFelder: klon(vorlage.stammdaten || []),
     zusatz: {},

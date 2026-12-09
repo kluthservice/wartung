@@ -518,6 +518,7 @@ async function abschliessen() {
   const mailVorgemerkt = await vormerken(p);
   ausstehend = true;
   await jetztSpeichern();
+  if (mailVorgemerkt) await kontaktMerken(p.anlageId, p.versand.email);
   await DB.setzeEinstellung('techniker', p.meta.techniker);
   toast('Protokoll abgeschlossen', 'success');
   navigiere(`/bericht/${p.id}`);
@@ -528,6 +529,19 @@ async function abschliessen() {
       .catch(err => toast(`Mailversand: ${err.message}`, 'error', 6000));
   }
   import('./erinnerung.js').then(m => m.backupErinnerung());
+}
+
+// Die beim Abschluss eingetragene Adresse an der Anlage hinterlegen – nächstes Mal ist sie vorausgefüllt
+async function kontaktMerken(anlageId, email) {
+  try {
+    const anlage = await DB.anlagen.hole(anlageId);
+    if (!anlage || (anlage.kontakt?.email || '').toLowerCase() === email.toLowerCase()) return;
+    anlage.kontakt = { name: '', telefon: '', ...anlage.kontakt, email };
+    anlage.geaendert_am = jetztIso();
+    await DB.anlagen.speichere(anlage);
+  } catch (err) {
+    console.warn('Ansprechpartner nicht gespeichert', err);
+  }
 }
 
 async function entsperren() {
@@ -603,11 +617,15 @@ export async function render(container, params, query) {
     p = neuesProtokoll(anlage, {
       techniker: await DB.einstellung('techniker', ''),
     });
-    // E-Mail-Adresse für den Bericht von der letzten Wartung derselben Anlage übernehmen
-    const frueher = (await DB.protokolle.vonAnlage(anlage.id))
-      .filter(x => x.versand?.email)
-      .sort((x, y) => (y.datum || '').localeCompare(x.datum || ''))[0];
-    if (frueher) p.versand = { email: frueher.versand.email };
+    // E-Mail-Adresse für den Bericht: Ansprechpartner der Anlage, sonst die der letzten Wartung
+    let email = (anlage.kontakt?.email || '').trim();
+    if (!email) {
+      const frueher = (await DB.protokolle.vonAnlage(anlage.id))
+        .filter(x => x.versand?.email)
+        .sort((x, y) => (y.datum || '').localeCompare(x.datum || ''))[0];
+      email = frueher?.versand.email || '';
+    }
+    if (email) p.versand = { email };
     await DB.protokolle.speichere(p);
     navigiere(`/protokoll/${p.id}`, { ersetzen: true });
     return;
