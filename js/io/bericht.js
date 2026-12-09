@@ -1,6 +1,6 @@
 // Druckfertiger HTML-Bericht (A4). Wird in der App angezeigt, über den
 // Browser-Druckdialog als PDF gespeichert oder als eigenständige HTML-Datei exportiert.
-import { esc, formatDatum, formatMonat, istLeer, formatZahl } from '../core/util.js';
+import { esc, formatDatum, formatMonat, istLeer, formatZahl, anzahl } from '../core/util.js';
 import { modul } from '../sektionen/registry.js';
 import { berichtSektion, fotosBericht } from '../sektionen/helfer.js';
 import { KERN_STAMMDATEN, auswertung, ERGEBNISSE, unterschriftFelder, UNTERSCHRIFT_STANDARD } from '../core/model.js';
@@ -86,7 +86,7 @@ export function berichtHtml(p, firma = {}, usStandard = UNTERSCHRIFT_STANDARD) {
         <div class="b-ergebnis b-erg-${erg?.art || 'offen'}">
           <span class="b-erg-label">Ergebnis</span>
           <strong>${esc(erg?.label || 'nicht bewertet')}</strong>
-          <span>${a.maengel.length ? `${a.maengel.length} Mängel · ${offeneMaengel} offen` : 'keine Mängel'}</span>
+          <span>${a.maengel.length ? `${anzahl(a.maengel.length, 'Mangel', 'Mängel')} · ${offeneMaengel} offen` : 'keine Mängel'}</span>
           ${p.naechste_pruefung ? `<span>Nächste Prüfung: <b>${formatMonat(p.naechste_pruefung)}</b></span>` : ''}
         </div>
       </section>

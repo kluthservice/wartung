@@ -366,6 +366,10 @@ a.kz:hover { border-color: var(--line-strong); }
 /* ── Bericht-Ansicht ─────────────────────────────────────── */
 .bericht-werkzeug { max-width: 210mm; margin: 0 auto var(--s-4); }
 .bw-knoepfe { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-bottom: var(--s-2); }
+.versand-feld { margin-top: var(--s-4); }
+.versand-feld .feld-label .ic { width: 15px; height: 15px; vertical-align: -2px; }
+.versand-box .btn { flex: none; }
+@media (max-width: 560px) { .versand-box { flex-wrap: wrap; } }
 .papier-rahmen { overflow-x: auto; padding-bottom: var(--s-4); }
 .papier-rahmen .bericht { margin: 0 auto; box-shadow: var(--shadow-2); zoom: var(--zoom, 1); }
 

@@ -58,6 +58,9 @@ export function formatZahl(wert) {
   return wert.toLocaleString('de-DE', { maximumFractionDigits: 3 });
 }
 
+/** "1 Mangel" / "3 Mängel" */
+export const anzahl = (n, einzahl, mehrzahl) => `${n} ${n === 1 ? einzahl : mehrzahl}`;
+
 export const istLeer = (wert) => wert === null || wert === undefined || wert === '';
 
 export function debounce(fn, ms) {

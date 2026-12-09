@@ -1,6 +1,6 @@
 // PDF-Bericht direkt im Browser erzeugen (pdfmake, liegt offline in /vendor).
 // Unabhängig vom Druckdialog: keine URL/Datum vom Browser, Seitenzahlen auf jeder Seite.
-import { formatDatum, formatMonat } from '../core/util.js';
+import { formatDatum, formatMonat, anzahl } from '../core/util.js';
 import { modul } from '../sektionen/registry.js';
 import { FARBE, feldRaster, th, ankreuzen, schreiblinie, leer } from '../sektionen/pdfhelfer.js';
 import { auswertung, ERGEBNISSE, unterschriftFelder, UNTERSCHRIFT_STANDARD, neuesProtokoll, planAktualisieren } from '../core/model.js';
@@ -106,7 +106,7 @@ function dokument(p, firma = {}, usStandard = UNTERSCHRIFT_STANDARD, { blanko = 
     table: { widths: ['*'], body: [[{ stack: [
       { text: 'ERGEBNIS', style: 'label' },
       { text: (erg?.label || 'nicht bewertet').toUpperCase(), bold: true, fontSize: 12, color: ergFarbe, margin: [0, 1, 0, 2] },
-      { text: a.maengel.length ? `${a.maengel.length} Mängel · ${offen} offen` : 'keine Mängel', style: 'klein' },
+      { text: a.maengel.length ? `${anzahl(a.maengel.length, 'Mangel', 'Mängel')} · ${offen} offen` : 'keine Mängel', style: 'klein' },
       p.naechste_pruefung ? { text: [{ text: 'Nächste Prüfung: ', style: 'klein' }, { text: formatMonat(p.naechste_pruefung), bold: true }] } : '',
     ] }]] },
     layout: {

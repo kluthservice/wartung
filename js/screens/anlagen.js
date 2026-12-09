@@ -1,5 +1,5 @@
 import { DB } from '../core/db.js';
-import { esc, formatDatum, formatMonat, monateBis, klon, erzeugeId, jetztIso, formatZahl } from '../core/util.js';
+import { esc, formatDatum, formatMonat, monateBis, klon, erzeugeId, jetztIso, formatZahl, anzahl } from '../core/util.js';
 import { icon } from '../core/icons.js';
 import { toast, bestaetigen, menue, leerZustand, dialog, eingabe } from '../core/ui.js';
 import { setzeKopf } from '../core/shell.js';
@@ -30,7 +30,7 @@ export async function vorlageWaehlen(titel, text, aktuell) {
           <span class="vw-kat">${esc(v.kategorie || 'Eigene Vorlage')}</span>
           <strong>${esc(v.name)}</strong>
           <span class="vw-text">${esc(v.beschreibung || '')}</span>
-          <span class="vw-meta">${v.sektionen.length} Abschnitte${v.herkunft === 'mitgeliefert' ? ' · mitgeliefert' : ''}${v.id === aktuell ? ' · aktuell' : ''}</span>
+          <span class="vw-meta">${anzahl(v.sektionen.length, 'Abschnitt', 'Abschnitte')}${v.herkunft === 'mitgeliefert' ? ' · mitgeliefert' : ''}${v.id === aktuell ? ' · aktuell' : ''}</span>
         </button>`).join('')}
       </div>`,
     auslesen: dlg => dlg.dataset.gewaehlt,

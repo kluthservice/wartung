@@ -2,7 +2,7 @@
 // Strategie: Cache zuerst, im Hintergrund aktualisieren (stale-while-revalidate).
 // Bei jeder Änderung an den App-Dateien VERSION erhöhen.
 
-const VERSION = 'v2.13.0';
+const VERSION = 'v2.14.0';
 const CACHE = `wartung-${VERSION}`;
 const FONT_CACHE = 'wartung-fonts';
 
@@ -35,6 +35,7 @@ const ASSETS = [
   './js/core/thema.js',
   './js/core/ui.js',
   './js/core/util.js',
+  './js/core/versand.js',
   './js/io/austausch.js',
   './js/io/altformat.js', // ALTFORMAT
   './js/io/bericht.js',

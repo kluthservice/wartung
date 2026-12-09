@@ -1,5 +1,5 @@
 import { DB } from '../core/db.js';
-import { esc, jetztIso } from '../core/util.js';
+import { esc, jetztIso, anzahl } from '../core/util.js';
 import { icon } from '../core/icons.js';
 import { toast, bestaetigen, menue, dialog, eingabe } from '../core/ui.js';
 import { setzeKopf, setzeKopfStatus } from '../core/shell.js';
@@ -40,7 +40,7 @@ export async function renderListe(el) {
         </div>
         <h3>${esc(v.name)}</h3>
         <p class="ak-meta">${esc(v.beschreibung || '')}</p>
-        <p class="ak-meta ak-technik">${v.sektionen.length} Abschnitte · ${v.stammdaten.reduce((n, g) => n + g.felder.length, 0)} Stammdatenfelder · ${nutzung(v.id)} Anlagen</p>
+        <p class="ak-meta ak-technik">${anzahl(v.sektionen.length, 'Abschnitt', 'Abschnitte')} · ${anzahl(v.stammdaten.reduce((n, g) => n + g.felder.length, 0), 'Stammdatenfeld', 'Stammdatenfelder')} · ${anzahl(nutzung(v.id), 'Anlage', 'Anlagen')}</p>
         <div class="ak-aktionen">
           <a class="btn btn-ghost" href="#/vorlage/${esc(v.id)}">${icon('bearbeiten')}Bearbeiten</a>
           <a class="btn btn-ghost" href="#/anlage/neu?vorlage=${encodeURIComponent(v.id)}">${icon('plus')}Anlage</a>

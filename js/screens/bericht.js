@@ -7,6 +7,55 @@ import { anlagenTitel, UNTERSCHRIFT_STANDARD } from '../core/model.js';
 import { berichtHtml } from '../io/bericht.js';
 import { berichtPdf, blankoPdf } from '../io/pdf.js';
 import { protokollDateiname, herunterladen, kannTeilen } from '../io/austausch.js';
+import { emailGueltig, senden, versandText } from '../core/versand.js';
+
+// Stand des Mailversands und Knopf zum (erneuten) Senden – nur bei abgeschlossenen Protokollen
+function versandBoxHtml(p) {
+  if (p.status !== 'abgeschlossen') return '';
+  const t = versandText(p);
+  const klasse = !t ? '' : t.art === 'ok' ? 'banner-ok' : t.art === 'fehler' ? 'banner-fehler' : 'banner-warn';
+  const knopf = !t ? 'Per E-Mail an den Kunden senden' : t.art === 'ok' ? 'Erneut senden' : 'Jetzt senden';
+  return `
+    <div class="banner versand-box ${klasse}">${icon(t?.art === 'ok' ? 'check' : t?.art === 'fehler' ? 'warnung' : 'teilen')}
+      <div><strong>E-Mail an den Kunden</strong><span>${esc(t ? t.text : 'Noch nicht per E-Mail verschickt.')}</span></div>
+      <button class="btn btn-ghost btn-sm" data-b="mail">${icon('teilen')}${knopf}</button>
+    </div>`;
+}
+
+async function mailDialog(p) {
+  const { wert, daten } = await dialog({
+    titel: 'Bericht per E-Mail senden',
+    inhalt: `
+      <p class="dlg-text">Der Bericht wird als PDF an diese Adresse geschickt. Eine Kopie geht an das Büro-Postfach.</p>
+      <label class="feld"><span class="feld-label">E-Mail-Adresse</span>
+        <input class="inp" type="email" name="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"
+          value="${esc(p.versand?.email || '')}" placeholder="kunde@beispiel.de"></label>
+      <p class="hinweis" id="mail-fehler" hidden>Bitte eine gültige E-Mail-Adresse eingeben.</p>`,
+    aktionen: [{ label: 'Abbrechen', wert: null }, { label: 'Senden', wert: 'ok', art: 'primary', icon: 'teilen' }],
+    onOpen: dlg => dlg.querySelector('[name="email"]').focus(),
+    vorSchliessen: (_w, dlg) => {
+      const ok = emailGueltig(dlg.querySelector('[name="email"]').value);
+      dlg.querySelector('#mail-fehler').hidden = ok;
+      return ok;
+    },
+    auslesen: dlg => dlg.querySelector('[name="email"]').value.trim(),
+  });
+  if (wert !== 'ok') return;
+  const frisch = await DB.protokolle.hole(p.id);
+  // Erneutes Senden desselben Stands bekommt eine eigene Kennung, sonst hielte der Server es für doppelt
+  const erneut = frisch.versand?.status === 'gesendet';
+  frisch.versand = {
+    ...(frisch.versand || {}), email: daten, status: 'ausstehend',
+    stand: erneut ? `${frisch.abgeschlossen_am}|${Date.now()}` : frisch.abgeschlossen_am,
+    angefordert_am: new Date().toISOString(), geraet: (await DB.einstellung('cloud', null))?.geraet || null,
+    versuche: 0, naechster_versuch: null, fehler: null,
+  };
+  frisch.geaendert_am = new Date().toISOString();
+  await DB.protokolle.speichere(frisch);
+  toast('Bericht wird gesendet …', 'info', 2000);
+  const r = await senden(p.id);
+  toast(r.meldung, r.status === 'gesendet' ? 'success' : r.status === 'fehler' ? 'error' : 'info', 6000);
+}
 
 // Teilen erfordert einen frischen Tipp. Dauert die Erzeugung zu lange (v. a. Safari),
 // wird ein Dialog mit eigenem Teilen-Knopf angeboten.
@@ -135,6 +184,7 @@ export async function render(el, params) {
         <button class="btn btn-ghost" data-b="drucken">${icon('drucken')}Drucken</button>
         <button class="btn btn-ghost" data-b="alt">${icon('export')}JSON (altes Format)</button><!-- ALTFORMAT -->
       </div>
+      <div id="versand-box">${versandBoxHtml(p)}</div>
       <p class="hinweis">${teilen
         ? 'Über „Teilen“ lässt sich das PDF in „Dateien“ sichern, per Mail senden oder drucken.'
         : 'Das PDF wird direkt erzeugt – ohne Kopf- und Fußzeilen des Browsers.'}</p>
@@ -143,17 +193,32 @@ export async function render(el, params) {
 
   // Vorschau auf schmalen Bildschirmen auf Seitenbreite verkleinern
   const rahmen = el.querySelector('.papier-rahmen');
-  const ro = new ResizeObserver(() => {
+  // Im nächsten Frame setzen, sonst meldet der Browser eine ResizeObserver-Schleife
+  const ro = new ResizeObserver(() => requestAnimationFrame(() => {
     rahmen.style.setProperty('--zoom', Math.min(1, rahmen.clientWidth / 794).toFixed(3)); // 210 mm bei 96 dpi
-  });
+  }));
   ro.observe(rahmen);
 
-  el.addEventListener('click', e => {
+  const versandNeu = async (e) => {
+    if (e?.detail?.id && e.detail.id !== p.id) return;
+    const frisch = await DB.protokolle.hole(p.id);
+    if (frisch) el.querySelector('#versand-box').innerHTML = versandBoxHtml(frisch);
+  };
+  document.addEventListener('versand-status', versandNeu);
+
+  el.addEventListener('click', async e => {
     const b = e.target.closest('[data-b]');
     if (!b) return;
     if (b.dataset.b === 'pdf') pdf();
+    else if (b.dataset.b === 'mail') {
+      b.disabled = true;
+      try { await mailDialog(await DB.protokolle.hole(p.id)); } finally { b.disabled = false; versandNeu(); }
+    }
     else if (b.dataset.b === 'alt') altExport(p.id, teilen); // ALTFORMAT
     else drucken();
   });
-  return () => ro.disconnect();
+  return () => {
+    ro.disconnect();
+    document.removeEventListener('versand-status', versandNeu);
+  };
 }

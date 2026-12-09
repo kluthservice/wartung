@@ -65,6 +65,8 @@ function cloudAbgleichStarten() {
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     }
   });
+  // Nachgeholter Mailversand eines Protokolls (z. B. nach Rückkehr ins Netz)
+  document.addEventListener('versand-erfolg', e => toast(e.detail.meldung, 'success', 4000));
   document.addEventListener('sync-abgemeldet', () => {
     toast('Cloud-Abgleich: Anmeldung abgelaufen – bitte unter „Daten“ neu anmelden', 'warning', 8000);
   });

@@ -190,6 +190,8 @@ async function einmalAbgleichen() {
     k = await konfig();
     await speichereKonfig({ ...k, letzterAbgleich: new Date().toISOString(), fehler: null });
     if (geholt) document.dispatchEvent(new CustomEvent('sync-daten', { detail: { anzahl: geholt } }));
+    // Vorgemerkte Protokoll-Mails nachholen (läuft im Hintergrund weiter)
+    import('./versand.js').then(m => m.versandAbarbeiten()).catch(err => console.warn('Mailversand:', err));
     return { geholt, gesendet };
   } catch (e) {
     const aktuell = await konfig();

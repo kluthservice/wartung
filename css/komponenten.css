@@ -73,6 +73,7 @@
 .inp::placeholder { color: var(--ink-faint); opacity: .8; }
 .inp:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
 .inp:disabled { background: var(--paper-sunken); color: var(--ink-soft); }
+.inp.inp-fehler { border-color: var(--fehler); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fehler) 18%, transparent); }
 textarea.inp { resize: vertical; min-height: 84px; line-height: 1.45; }
 select.inp {
   padding-right: 32px;

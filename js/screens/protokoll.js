@@ -1,5 +1,5 @@
 import { DB } from '../core/db.js';
-import { esc, jetztIso, setzePfad, holePfad, debounce, formatZeit, formatDatum, erzeugeId, istLeer } from '../core/util.js';
+import { esc, jetztIso, setzePfad, holePfad, debounce, formatZeit, formatDatum, erzeugeId, istLeer, anzahl } from '../core/util.js';
 import { icon } from '../core/icons.js';
 import { toast, bestaetigen, menue, dialog } from '../core/ui.js';
 import { setzeKopf, setzeKopfStatus } from '../core/shell.js';
@@ -13,6 +13,7 @@ import { bildVerkleinern } from '../core/bild.js';
 import { exportProtokolle } from '../io/austausch.js';
 import { unterschriftFeld } from './unterschrift.js';
 import { berichtHtml } from '../io/bericht.js';
+import { emailGueltig, vormerken, senden } from '../core/versand.js';
 
 let p = null;
 let usStandard = UNTERSCHRIFT_STANDARD;
@@ -140,7 +141,33 @@ function abschlussHtml() {
         <div class="feld" data-us="zeigeKunde" ${zeige.kunde ? '' : 'hidden'}><span class="feld-label">Unterschrift Kunde</span><div id="us-kunde"></div>
           <input class="inp" type="text" data-w="unterschriften.kunde_name" data-wt="text" value="${esc(u.kunde_name)}" placeholder="Name in Druckbuchstaben"></div>
       </div>
+      ${versandFeldHtml()}
     </section>`;
+}
+
+// E-Mail-Adresse des Kunden: nach dem Abschluss geht der Bericht automatisch dorthin
+function versandFeldHtml() {
+  const v = p.versand || {};
+  const schonGesendet = v.status === 'gesendet' && !gesperrt();
+  return `
+    <label class="feld feld-voll versand-feld">
+      <span class="feld-label">${icon('teilen')} Bericht per E-Mail an den Kunden</span>
+      <input class="inp" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"
+        data-w="versand.email" data-wt="text" value="${esc(v.email || '')}" placeholder="kunde@beispiel.de (optional)">
+      <span class="feld-hinweis" id="versand-hinweis">${schonGesendet
+        ? `Bereits gesendet am ${formatDatum(v.gesendet_am)} – nach erneutem Abschluss geht der geänderte Bericht noch einmal an diese Adresse.`
+        : 'Nach dem Abschluss wird der Bericht als PDF automatisch an diese Adresse geschickt. Leer lassen, wenn keine Mail gewünscht ist.'}</span>
+    </label>`;
+}
+
+function versandHinweisPruefen() {
+  const inp = el.querySelector('[data-w="versand.email"]');
+  if (!inp) return true;
+  const wert = inp.value.trim();
+  const ok = !wert || emailGueltig(wert);
+  inp.classList.toggle('inp-fehler', !ok);
+  inp.setAttribute('aria-invalid', String(!ok));
+  return ok;
 }
 
 // ── Vorwerte der letzten Wartung ─────────────────────────────
@@ -302,7 +329,7 @@ function aktualisiereFortschritt() {
   const box = el.querySelector('#erg-vorschlag');
   if (box) {
     box.innerHTML = !gesperrt() && p.ergebnis !== vorschlag
-      ? `<p class="hinweis erg-hinweis">${a.maengel.length} Mängel erfasst${a.maengel.length ? `, davon ${a.maengel.filter(m => m.behoben).length} behoben` : ''} – Vorschlag: <button type="button" class="link" data-vorschlag="${vorschlag}">${ERGEBNISSE[vorschlag].label}</button></p>`
+      ? `<p class="hinweis erg-hinweis">${anzahl(a.maengel.length, 'Mangel', 'Mängel')} erfasst${a.maengel.length ? `, davon ${a.maengel.filter(m => m.behoben).length} behoben` : ''} – Vorschlag: <button type="button" class="link" data-vorschlag="${vorschlag}">${ERGEBNISSE[vorschlag].label}</button></p>`
       : '';
   }
 }
@@ -326,6 +353,11 @@ function binde() {
   el.addEventListener('input', e => {
     const inp = e.target.closest('[data-w]');
     if (inp && inp.type !== 'checkbox') schreibe(inp);
+    // Fehlermarkierung der E-Mail nur zurücknehmen, solange getippt wird
+    if (inp?.dataset.w === 'versand.email' && inp.classList.contains('inp-fehler')) versandHinweisPruefen();
+  });
+  el.addEventListener('focusout', e => {
+    if (e.target.dataset?.w === 'versand.email') versandHinweisPruefen();
   });
   // ── Fotos ──
   const fotosGeaendert = (pfad) => {
@@ -456,11 +488,18 @@ async function abschliessen() {
     el.querySelector(ziel)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     return;
   }
+  if (!versandHinweisPruefen()) {
+    toast('Die E-Mail-Adresse für den Bericht ist ungültig – bitte korrigieren oder leer lassen.', 'error', 5000);
+    const inp = el.querySelector('[data-w="versand.email"]');
+    inp?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    inp?.focus();
+    return;
+  }
   if (a.offen.length) {
     const wahl = await dialog({
       titel: 'Noch nicht alles ausgefüllt',
       breit: true,
-      inhalt: `<p class="dlg-text">${a.gesamt - a.erledigt} Angaben sind noch offen:</p>
+      inhalt: `<p class="dlg-text">${a.gesamt - a.erledigt === 1 ? '1 Angabe ist' : `${a.gesamt - a.erledigt} Angaben sind`} noch offen:</p>
         <div class="offen-liste">${a.offen.map(o => `
           <div><strong>${esc(o.sektion)}</strong><ul>${o.punkte.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join('')}
           ${o.punkte.length > 8 ? `<li>… und ${o.punkte.length - 8} weitere</li>` : ''}</ul></div>`).join('')}</div>`,
@@ -476,11 +515,18 @@ async function abschliessen() {
   }
   p.status = 'abgeschlossen';
   p.abgeschlossen_am = jetztIso();
+  const mailVorgemerkt = await vormerken(p);
   ausstehend = true;
   await jetztSpeichern();
   await DB.setzeEinstellung('techniker', p.meta.techniker);
   toast('Protokoll abgeschlossen', 'success');
   navigiere(`/bericht/${p.id}`);
+  if (mailVorgemerkt) {
+    // Im Hintergrund: PDF erzeugen und an den Kunden schicken (ohne Netz wird es nachgeholt)
+    senden(p.id)
+      .then(r => toast(r.meldung, r.status === 'gesendet' ? 'success' : r.status === 'fehler' ? 'error' : 'info', 6000))
+      .catch(err => toast(`Mailversand: ${err.message}`, 'error', 6000));
+  }
   import('./erinnerung.js').then(m => m.backupErinnerung());
 }
 
@@ -499,6 +545,8 @@ async function entsperren() {
   })) return;
   p.status = 'entwurf';
   delete p.abgeschlossen_am;
+  // Noch nicht verschickter Bericht gehört zum alten Stand – Versand erst nach erneutem Abschluss
+  if (p.versand?.status === 'ausstehend' || p.versand?.status === 'fehler') p.versand.status = null;
   // Unterschriften gelten nur für den unterschriebenen Stand
   u.techniker = null;
   u.kunde = null;
@@ -555,6 +603,11 @@ export async function render(container, params, query) {
     p = neuesProtokoll(anlage, {
       techniker: await DB.einstellung('techniker', ''),
     });
+    // E-Mail-Adresse für den Bericht von der letzten Wartung derselben Anlage übernehmen
+    const frueher = (await DB.protokolle.vonAnlage(anlage.id))
+      .filter(x => x.versand?.email)
+      .sort((x, y) => (y.datum || '').localeCompare(x.datum || ''))[0];
+    if (frueher) p.versand = { email: frueher.versand.email };
     await DB.protokolle.speichere(p);
     navigiere(`/protokoll/${p.id}`, { ersetzen: true });
     return;
